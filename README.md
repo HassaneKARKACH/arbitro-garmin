@@ -3,6 +3,12 @@
 Compteur de score tennis et padel pour **Forerunner 265 / 265 Music** (identifiant Garmin `fr265`).
 Le match est enregistré comme une activité Garmin, avec le score final dans le résumé.
 
+![Arbitro : score de tennis et de padel au poignet](store/arbitro-hero-1440x720.png)
+
+| Accueil | Match |
+|:---:|:---:|
+| <img src="store/arbitro-capture-accueil.png" alt="Écran d'accueil : choix Tennis ou Padel" width="260"> | <img src="store/arbitro-capture-match.png" alt="Écran de match : points, jeux et serveur" width="260"> |
+
 ## Organisation du dossier
 
 | Élément | Rôle |
@@ -13,8 +19,11 @@ Le match est enregistré comme une activité Garmin, avec le score final dans le
 | `resources/`, `resources-fr265/` | Textes, icônes, champs ajoutés à l'activité |
 | `developer_key` | Clé privée qui signe l'app. À garder, à ne jamais partager |
 | `bin/` | Fichiers compilés. Créé à la compilation, jamais versionné |
+| `store/` | Images de la fiche Connect IQ Store |
+| `.github/workflows/ci.yml` | Tests et export automatiques (voir F) |
+| `tools/store_upload.py` | Envoi d'une version au Connect IQ Store (voir F) |
 
-## A. Préparer l'ordinateur (une seule fois)
+## A. Préparer (une seule fois)
 
 1. Installer **Visual Studio Code** et **Java 11 ou plus** (JRE/JDK).
 2. Télécharger le **Connect IQ SDK Manager** : https://developer.garmin.com/connect-iq/sdk/
@@ -82,6 +91,53 @@ l'installation échoue parfois avec une erreur de serveur. En cas d'échec, le c
 
 Pour une mise à jour : refaire l'export `.iq` avec la même `developer_key`, puis l'envoyer sur la même
 fiche avec un nouveau numéro de version.
+
+## F. Compilation automatique (GitHub Actions)
+
+Le fichier `.github/workflows/ci.yml` fait deux choses :
+
+- **À chaque push et pull request** : les tests des règles tournent dans le simulateur.
+- **À chaque tag `v*`** : après les tests, `Arbitro.iq` est exporté, signé, et attaché à une release GitHub.
+
+Sans autre réglage, il reste à télécharger `Arbitro.iq` depuis la release et à le déposer sur la fiche
+de l'app (voir E). L'envoi automatique au store est décrit plus bas.
+
+**Secret à créer une fois.** La signature a besoin de la `developer_key`, qui ne doit jamais être dans le dépôt.
+Elle est fournie au workflow par un secret du dépôt :
+
+1. Copier la clé encodée en base64 dans le presse-papiers.
+   - Windows (PowerShell) : `[Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path developer_key))) | Set-Clipboard`
+   - Mac : `base64 -i developer_key | pbcopy`
+2. Sur GitHub : Settings → Secrets and variables → Actions → New repository secret.
+   Nom : `GARMIN_DEVELOPER_KEY`, valeur : le contenu du presse-papiers.
+
+**Publier une version** :
+
+```
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+**Envoi automatique au store (facultatif, non officiel).** Garmin ne publie pas d'API d'envoi.
+`tools/store_upload.py` rejoue les appels du tableau de bord développeur (« Upload New Version »),
+connecté avec le compte Garmin. À savoir avant de l'activer :
+
+- ces adresses sont internes à Garmin et peuvent changer sans prévenir ; en cas d'échec, l'envoi à la main reste possible ;
+- le compte Garmin ne doit pas avoir de validation en deux étapes, et son mot de passe est confié à GitHub ;
+- les conditions d'utilisation de Garmin ne prévoient pas cet usage : à chacun d'en juger pour son compte ;
+- la fiche doit déjà exister (premier envoi à la main, voir E), et chaque numéro de version doit être plus grand que les précédents ;
+- le texte « What's New » n'est pas rempli : il se complète sur la fiche.
+
+Pour l'activer, dans Settings → Secrets and variables → Actions :
+
+| Type | Nom | Valeur |
+|---|---|---|
+| Secret | `GARMIN_USERNAME` | E-mail du compte Garmin |
+| Secret | `GARMIN_PASSWORD` | Mot de passe du compte Garmin |
+| Variable | `GARMIN_STORE_APP_ID` | Identifiant de l'adresse de la fiche, `https://apps.garmin.com/apps/<identifiant>` (ce n'est pas l'id du manifest) |
+
+Ensuite, chaque tag `v1.2.0` envoie `Arbitro.iq` au store comme version `1.2.0`.
+Pour vérifier la connexion sans rien envoyer : Actions → CI → Run workflow.
 
 ## Utilisation
 
