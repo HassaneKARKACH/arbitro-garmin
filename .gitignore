@@ -23,3 +23,7 @@ desktop.ini
 *.log
 *.tmp
 *.bak
+
+# Python
+__pycache__/
+*.pyc
