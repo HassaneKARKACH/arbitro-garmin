@@ -1,0 +1,7 @@
+<resources>
+    <string id="AppName">Arbitro</string>
+    <string id="FitScore">Score</string>
+    <string id="FitSetsUs">Sets gagnés</string>
+    <string id="FitSetsThem">Sets perdus</string>
+    <string id="FitNoUnit"> </string>
+</resources>
