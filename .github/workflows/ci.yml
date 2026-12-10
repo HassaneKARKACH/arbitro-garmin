@@ -57,6 +57,14 @@ jobs:
             exit 1
           fi
 
+      # La montre n'affiche pas la version d'une app : l'accueil d'Arbitro la montre lui-même.
+      - name: Inscrire la version dans l'app
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          sed -i "s|<string id=\"AppVersion\">[^<]*</string>|<string id=\"AppVersion\">${TAG}</string>|" resources/strings/strings.xml
+          grep -q "<string id=\"AppVersion\">${TAG}</string>" resources/strings/strings.xml
+
       - name: Exporter Arbitro.iq
         run: |
           docker run --rm -v "$PWD":/app -w /app --entrypoint monkeyc "$CIQ_IMAGE" \
