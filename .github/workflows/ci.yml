@@ -48,12 +48,14 @@ jobs:
             echo "::error::Le secret GARMIN_DEVELOPER_KEY est absent."
             exit 1
           fi
-          # Le secret doit contenir la clé encodée en base64 (voir README, section F).
+          # Le secret doit contenir la clé encodée en base64. Pour la copier dans le presse-papiers :
+          #   Windows (PowerShell) : [Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path developer_key))) | Set-Clipboard
+          #   Mac : base64 -i developer_key | pbcopy
           cleaned="$(printf '%s' "$GARMIN_DEVELOPER_KEY" | tr -d ' \t\r\n')"
           if ! printf '%s' "$cleaned" | base64 -d > developer_key 2>/dev/null \
             || ! openssl pkey -inform DER -in developer_key -noout 2>/dev/null; then
             rm -f developer_key
-            echo "::error::Le secret GARMIN_DEVELOPER_KEY (${#cleaned} caractères) n'est pas une clé encodée en base64. Le recréer avec la commande du README, section F."
+            echo "::error::Le secret GARMIN_DEVELOPER_KEY (${#cleaned} caractères) n'est pas une clé encodée en base64. Le recréer avec la commande indiquée dans ce workflow."
             exit 1
           fi
 
