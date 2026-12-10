@@ -17,10 +17,9 @@ Le compte ne doit pas avoir de validation en deux étapes.
 
     python tools/store_upload.py --app-id <identifiant> --iq bin/Arbitro.iq --version 1.2.0
 
-        Envoie le fichier comme version 1.2.0, puis enregistre la fiche pour
-        la valider, comme le bouton « Submit » du formulaire. Le reste de la
-        fiche (textes, images, catégorie) est renvoyé tel quel.
-        Avec --whats-new "texte", remplit aussi le champ « What's New ».
+        Envoie le fichier comme version 1.2.0, puis attend que la fiche
+        l'affiche (le store met quelques minutes). Le reste de la fiche
+        (textes, images, « What's New ») n'est pas touché.
 
 <identifiant> est celui de l'adresse de la fiche sur le store :
 https://apps.garmin.com/apps/<identifiant>. Ce n'est pas l'id du manifest.
@@ -34,6 +33,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -147,23 +147,8 @@ class Store:
             raise StoreError(f"La fiche n'a pas la forme attendue (champs : {keys(current)}).")
         return current
 
-    def countries(self):
-        """Tous les pays du store : sans limite régionale, le formulaire les envoie tous."""
-        items = self.json("GET", API + "/references/countries")
-        ids = [item.get("id") for item in items if isinstance(item, dict)] if isinstance(items, list) else []
-        if not ids or any(value is None for value in ids):
-            raise StoreError("Le store n'a pas donné sa liste de pays.")
-        return ids
-
-    def shadow_devices(self):
-        """Les appareils « junior » : le formulaire s'en sert pour cocher shadowApp."""
-        items = self.json("GET", API + "/developers/shadowDevices", expect=(200, 400, 403, 404))
-        if not isinstance(items, list):
-            return None
-        return {item.get("deviceName") for item in items if isinstance(item, dict)}
-
     def upload_version(self, package, version):
-        """Étape 1 du formulaire : le fichier en dépôt temporaire, puis la version."""
+        """Les deux appels du formulaire : le fichier en dépôt temporaire, puis la version."""
         with open(package, "rb") as handle:
             content = handle.read()
 
@@ -191,66 +176,6 @@ class Store:
             {"Content-Type": "application/json", "Accept": "application/json"},
             expect=(200, 201, 204),
         )
-        info = result.get("iqFileInfoResult")
-        return temp_file, info if isinstance(info, dict) else {}
-
-    def save_details(self, details):
-        """Étape 2 du formulaire : « Submit » enregistre la fiche avec le fichier envoyé."""
-        body, boundary = multipart("appMetadata", "blob", "application/json", json.dumps(details).encode())
-        self.request(
-            "PUT",
-            self.app(),
-            body,
-            {"Content-Type": f"multipart/form-data; boundary={boundary}", "Accept": "application/json"},
-            expect=(200, 201, 204),
-        )
-
-
-def details(current, countries, shadow, temp_file, version, whats_new=None):
-    """Ce que le formulaire envoie quand on ne touche à rien d'autre que la version.
-
-    Mêmes champs et mêmes règles que le formulaire du tableau de bord : un champ
-    vide n'est pas envoyé, et sans limite régionale tous les pays sont envoyés.
-    """
-    result = {"tempFileId": temp_file, "externalAppVersion": version}
-
-    def keep(key, value):
-        if value is not None:
-            result[key] = value
-
-    for key in ("additionalAndroidAppUrls", "additionalIosAppUrls"):
-        keep(key, [url for url in current.get(key) or [] if url] or None)
-    for key in (
-        "androidAppUrl", "iosAppUrl", "betaApp", "category", "devEmail", "hardwareProductUrl",
-        "migrationAllowed", "reviewNotificationActive", "sourceUrl", "videoUrl",
-    ):
-        keep(key, current.get(key))
-    for key in ("policyUrl", "subCategory", "pricingPartNumber", "requiringExternalSubscription", "requestingTips"):
-        keep(key, current.get(key) or None)
-    keep("selectedActivityTypes", current.get("selectedActivityTypes") or None)
-    result["shadowApp"] = shadow
-    result["paymentModel"] = 1 if current.get("paymentModel") == 1 else 0
-
-    models = []
-    for model in current["localizedAppModel"]:
-        model = dict(model)
-        model["appDescription"] = (model.get("appDescription") or "").strip()
-        if whats_new is not None:
-            model["appWhatsNew"] = whats_new
-        models.append(model)
-    result["localizedAppModel"] = models
-
-    ant = current.get("selectedAntPlusProfiles") or {}
-    profiles = ant.get("selectedAntPlusProfiles") or []
-    comment = (ant.get("enteredAntPlusProfileComments") or {}).get("9999999")
-    if profiles or comment:
-        result["selectedAntPlusProfiles"] = {"selectedAntPlusProfiles": profiles}
-        if comment:
-            result["selectedAntPlusProfiles"]["enteredAntPlusProfileComments"] = {"9999999": comment}
-
-    limited = [country for country in countries if country in (current.get("selectedCountries") or [])]
-    result["selectedCountries"] = limited if limited and len(limited) != len(countries) else countries
-    return result
 
 
 def multipart(name, filename, content_type, content):
@@ -293,7 +218,7 @@ def main():
     parser.add_argument("--check", action="store_true", help="se connecter et vérifier, sans rien envoyer")
     parser.add_argument("--iq", help="le fichier .iq à envoyer")
     parser.add_argument("--version", help="le numéro de la nouvelle version, X.Y.Z")
-    parser.add_argument("--whats-new", help="texte du champ « What's New » (facultatif)")
+    parser.add_argument("--wait", type=int, default=600, help="secondes d'attente au plus pour voir la version sur la fiche")
     arguments = parser.parse_args()
 
     try:
@@ -315,39 +240,29 @@ def main():
         store.sign_in(username, password)
         print("Connecté : le compte possède bien l'app.")
         current = store.metadata()
-        countries = store.countries()
-        print(f"Fiche lue : {len(current['localizedAppModel'])} langue(s), version actuelle « {shown_version(current)} ».")
+        print(f"Fiche lue : version actuelle « {shown_version(current)} ».")
         if arguments.check:
             # Les noms des champs seulement, jamais leurs valeurs : ils aident à comprendre un échec.
             print(f"Champs de la fiche : {keys(current)}.")
             return 0
 
-        temp_file, info = store.upload_version(arguments.iq, arguments.version)
-        print(f"{os.path.basename(arguments.iq)} envoyé. Enregistrement de la fiche...")
-        try:
-            current = store.metadata()
-            devices = store.shadow_devices()
-            if devices is None:
-                shadow = bool(current.get("shadowApp"))
-            else:
-                shadow = bool(devices & set(info.get("compatibleDevices") or []))
-            store.save_details(details(current, countries, shadow, temp_file, arguments.version, arguments.whats_new))
-        except StoreError as error:
-            raise StoreError(
-                f"Le fichier est envoyé, mais la fiche n'a pas pu être enregistrée : {error} "
-                "Terminer à la main : ouvrir la fiche, « Upload New Version », puis « Submit »."
-            ) from None
+        store.upload_version(arguments.iq, arguments.version)
+        print(f"{os.path.basename(arguments.iq)} accepté par le store comme version {arguments.version}.")
 
-        after = shown_version(store.metadata())
-        if after is None:
-            print("Fiche enregistrée. Le store ne dit pas quelle version il affiche : vérifier la fiche.")
-        elif after != arguments.version:
-            raise StoreError(
-                f"La fiche est enregistrée, mais le store affiche la version « {after} » "
-                f"et non « {arguments.version} ». Vérifier la fiche."
-            )
-        else:
-            print(f"Le store affiche maintenant la version {arguments.version}.")
+        # Le store n'affiche la nouvelle version qu'après quelques minutes.
+        deadline = time.monotonic() + max(arguments.wait, 0)
+        while True:
+            shown = shown_version(store.metadata())
+            if shown == arguments.version:
+                print(f"La fiche affiche maintenant la version {arguments.version}.")
+                break
+            if shown is None:
+                print("Le store ne dit pas quelle version il affiche : vérifier la fiche.")
+                break
+            if time.monotonic() >= deadline:
+                print(f"::warning::Le store a accepté le fichier, mais la fiche n'affiche pas encore la version {arguments.version}. La vérifier dans quelques minutes.")
+                break
+            time.sleep(30)
         return 0
     except StoreError as error:
         print(f"::error::{error}")

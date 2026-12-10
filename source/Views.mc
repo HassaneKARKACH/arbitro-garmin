@@ -199,7 +199,7 @@ class RootView extends WatchUi.View {
         dc.fillRectangle(0, _w / 2, _w, _w - _w / 2);
         sport(dc, Rez.Drawables.IconTennis, 110, "Tennis");
         sport(dc, Rez.Drawables.IconPadel, 306, "Padel");
-        pill(dc, 138, 190, 140, 36, Graphics.COLOR_BLACK);
+        pill(dc, 138, 190, 140, 36, C_KEY);
         text(dc, 208, 208, 20, "ARBITRO", C_TEXT);
     }
 
