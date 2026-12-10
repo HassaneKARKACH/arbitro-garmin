@@ -1,0 +1,7 @@
+<resources>
+    <fitContributions>
+        <fitField id="0" displayInActivitySummary="true" sortOrder="0" precision="0" dataLabel="@Strings.FitScore" unitLabel="@Strings.FitNoUnit"/>
+        <fitField id="1" displayInActivitySummary="true" sortOrder="1" precision="0" dataLabel="@Strings.FitSetsUs" unitLabel="@Strings.FitNoUnit"/>
+        <fitField id="2" displayInActivitySummary="true" sortOrder="2" precision="0" dataLabel="@Strings.FitSetsThem" unitLabel="@Strings.FitNoUnit"/>
+    </fitContributions>
+</resources>

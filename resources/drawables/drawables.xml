@@ -1,0 +1,5 @@
+<resources>
+    <bitmap id="LauncherIcon" filename="launcher_icon.png"/>
+    <bitmap id="IconTennis" filename="icon_tennis.png"/>
+    <bitmap id="IconPadel" filename="icon_padel.png"/>
+</resources>
